@@ -75,7 +75,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
     }
 
     @Test
-     void shouldNotExecuteUpdateIfPreallocationIsNotMapped() {
+     void shouldNotExecuteUpdateWhenPreallocationIsNotFound() {
         TransactionInProgressDTO transactionInProgressDTO = new TransactionInProgressDTO();
         transactionInProgressDTO.setId("ID_1");
         transactionInProgressDTO.setInitiativeId("INIT_1");

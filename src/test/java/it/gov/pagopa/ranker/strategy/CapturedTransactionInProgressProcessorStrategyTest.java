@@ -99,6 +99,37 @@ class CapturedTransactionInProgressProcessorStrategyTest {
     }
 
     @Test
+     void shouldBeIdempotentForSameEvent() {
+        TransactionInProgressDTO firstEvent = new TransactionInProgressDTO();
+        firstEvent.setId("ID_1");
+        firstEvent.setInitiativeId("INIT_1");
+        firstEvent.setUserId("USER_1");
+        firstEvent.setVoucherAmountCents(1000L);
+        firstEvent.setRewardCents(1000L);
+        TransactionInProgressDTO secondEvent = new TransactionInProgressDTO();
+        secondEvent.setId("ID_1");
+        secondEvent.setInitiativeId("INIT_1");
+        secondEvent.setUserId("USER_1");
+        secondEvent.setVoucherAmountCents(2000L);
+        secondEvent.setRewardCents(2000L);
+        String preallocationId = InitiativeCountersUtils.computePreallocationId(firstEvent);
+        when(initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
+                preallocationId,
+                PreallocationStatus.PREALLOCATED,
+                PreallocationStatus.CAPTURED))
+                .thenReturn(true, false);
+        
+        capturedTransactionInProgressProcessorStrategy.processTransaction(firstEvent);
+        capturedTransactionInProgressProcessorStrategy.processTransaction(secondEvent);
+        
+        verify(initiativeCountersPreallocationsRepository, times(2))
+                .findByIdAndStatusThenUpdateStatus(preallocationId, 
+                        PreallocationStatus.PREALLOCATED, PreallocationStatus.CAPTURED);
+        verify(initiativeCountersRepositoryMock, times(1))
+                .updateCounterForCaptured("INIT_1",1000L,1000L);
+    }
+
+    @Test
      void shouldThrowExceptionOnCounterUpdateError() {
         TransactionInProgressDTO transactionInProgressDTO = new TransactionInProgressDTO();
         transactionInProgressDTO.setId("ID_1");

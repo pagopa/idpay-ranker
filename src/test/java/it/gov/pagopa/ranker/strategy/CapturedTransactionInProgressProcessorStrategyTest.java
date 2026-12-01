@@ -74,7 +74,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         verify(initiativeCountersRepositoryMock).updateCounterForCaptured("INIT_1",500L,1000L);
     }
 
-    @Test
+     @Test
      void shouldNotExecuteUpdateWhenPreallocationIsNotFound() {
         TransactionInProgressDTO transactionInProgressDTO = new TransactionInProgressDTO();
         transactionInProgressDTO.setId("ID_1");
@@ -98,7 +98,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         verifyNoInteractions(initiativeCountersRepositoryMock);
     }
 
-    @Test
+     @Test
      void shouldBeIdempotentForSameEvent() {
         TransactionInProgressDTO firstEvent = new TransactionInProgressDTO();
         firstEvent.setId("ID_1");

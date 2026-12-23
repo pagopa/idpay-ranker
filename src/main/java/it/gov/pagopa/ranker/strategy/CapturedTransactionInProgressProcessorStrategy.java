@@ -1,12 +1,13 @@
 package it.gov.pagopa.ranker.strategy;
 
 import it.gov.pagopa.ranker.domain.dto.TransactionInProgressDTO;
-import it.gov.pagopa.ranker.enums.PreallocationStatus;
 import it.gov.pagopa.ranker.enums.SyncTrxStatus;
 import it.gov.pagopa.ranker.repository.InitiativeCountersPreallocationsRepository;
 import it.gov.pagopa.ranker.repository.InitiativeCountersRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import static it.gov.pagopa.utils.InitiativeCountersUtils.computePreallocationId;
 
@@ -17,7 +18,7 @@ public class CapturedTransactionInProgressProcessorStrategy implements Transacti
     private final InitiativeCountersRepository initiativeCountersRepository;
 
     public CapturedTransactionInProgressProcessorStrategy(
-            InitiativeCountersPreallocationsRepository initiativeCountersPreallocationsRepository, 
+            InitiativeCountersPreallocationsRepository initiativeCountersPreallocationsRepository,
             InitiativeCountersRepository initiativeCountersRepository) {
         this.initiativeCountersPreallocationsRepository = initiativeCountersPreallocationsRepository;
         this.initiativeCountersRepository = initiativeCountersRepository;
@@ -29,12 +30,12 @@ public class CapturedTransactionInProgressProcessorStrategy implements Transacti
     }
 
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void processTransaction(TransactionInProgressDTO transactionInProgress) {
 
-        if (!initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
-                computePreallocationId(transactionInProgress),
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED)) {
+        String transactionInProgressId = transactionInProgress.getId();
+        if (!initiativeCountersPreallocationsRepository.markCapturedTransaction(
+                computePreallocationId(transactionInProgress), transactionInProgressId)) {
             log.warn("[CapturedTransactionInProgressProcessor] received event for a transaction having initiative {}" +
                     " and user {} that does not exist in the initiative preallocation or already processed, will not update counter",
                     transactionInProgress.getInitiativeId(), transactionInProgress.getUserId());
@@ -45,7 +46,7 @@ public class CapturedTransactionInProgressProcessorStrategy implements Transacti
                         transactionInProgress.getRewardCents(),
                         transactionInProgress.getVoucherAmountCents());
 
-                log.info("[CapturedTransactionInProgressProcessor] Updated counter for captured transaction {}", 
+                log.info("[CapturedTransactionInProgressProcessor] Updated counter for captured transaction {}",
                         transactionInProgress.getId());
 
             } catch (Exception e) {

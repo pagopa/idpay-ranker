@@ -11,6 +11,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 
 @Slf4j
 @Data
@@ -31,5 +32,7 @@ public class InitiativeCountersPreallocations {
     private LocalDateTime enqueuedTime;
     private Long preallocatedAmountCents;
     private LocalDateTime updateDate;
+    private Set<String> processedReversals;
+    private Set<String> processedCaptures;
 
 }

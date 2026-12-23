@@ -2,7 +2,6 @@ package it.gov.pagopa.ranker.strategy;
 
 import it.gov.pagopa.ranker.domain.dto.TransactionInProgressDTO;
 import it.gov.pagopa.ranker.domain.model.InitiativeCounters;
-import it.gov.pagopa.ranker.enums.PreallocationStatus;
 import it.gov.pagopa.ranker.enums.SyncTrxStatus;
 import it.gov.pagopa.ranker.repository.InitiativeCountersPreallocationsRepository;
 import it.gov.pagopa.ranker.repository.InitiativeCountersRepository;
@@ -56,10 +55,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         transactionInProgressDTO.setRewardCents(500L);
         transactionInProgressDTO.setUserId("USER_1");
         String preallocationId = InitiativeCountersUtils.computePreallocationId(transactionInProgressDTO);
-        when(initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED))
+        when(initiativeCountersPreallocationsRepository.markCapturedTransaction(preallocationId, "ID_1"))
                 .thenReturn(true);
         when(initiativeCountersRepositoryMock.updateCounterForCaptured("INIT_1",500L,1000L))
                 .thenReturn(new InitiativeCounters());
@@ -67,10 +63,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         Assertions.assertDoesNotThrow(() -> capturedTransactionInProgressProcessorStrategy
                 .processTransaction(transactionInProgressDTO));
 
-        verify(initiativeCountersPreallocationsRepository).findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED);
+        verify(initiativeCountersPreallocationsRepository).markCapturedTransaction(preallocationId, "ID_1");
         verify(initiativeCountersRepositoryMock).updateCounterForCaptured("INIT_1",500L,1000L);
     }
 
@@ -82,19 +75,12 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         transactionInProgressDTO.setVoucherAmountCents(1000L);
         transactionInProgressDTO.setUserId("USER_1");
         String preallocationId = InitiativeCountersUtils.computePreallocationId(transactionInProgressDTO);
-        when(initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED))
+        when(initiativeCountersPreallocationsRepository.markCapturedTransaction(preallocationId, "ID_1"))
                 .thenReturn(false);
 
         Assertions.assertDoesNotThrow(() -> capturedTransactionInProgressProcessorStrategy
                 .processTransaction(transactionInProgressDTO));
-
-        verify(initiativeCountersPreallocationsRepository).findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED);
+        verify(initiativeCountersPreallocationsRepository).markCapturedTransaction(preallocationId, "ID_1");
         verifyNoInteractions(initiativeCountersRepositoryMock);
     }
 
@@ -113,18 +99,14 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         secondEvent.setVoucherAmountCents(2000L);
         secondEvent.setRewardCents(2000L);
         String preallocationId = InitiativeCountersUtils.computePreallocationId(firstEvent);
-        when(initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED))
+        when(initiativeCountersPreallocationsRepository.markCapturedTransaction(preallocationId, "ID_1"))
                 .thenReturn(true, false);
-        
+
         capturedTransactionInProgressProcessorStrategy.processTransaction(firstEvent);
         capturedTransactionInProgressProcessorStrategy.processTransaction(secondEvent);
-        
+
         verify(initiativeCountersPreallocationsRepository, times(2))
-                .findByIdAndStatusThenUpdateStatus(preallocationId, 
-                        PreallocationStatus.PREALLOCATED, PreallocationStatus.CAPTURED);
+                .markCapturedTransaction(preallocationId, "ID_1");
         verify(initiativeCountersRepositoryMock, times(1))
                 .updateCounterForCaptured("INIT_1",1000L,1000L);
     }
@@ -139,10 +121,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         transactionInProgressDTO.setRewardCents(500L);
         transactionInProgressDTO.setUserId("USER_1");
         String preallocationId = InitiativeCountersUtils.computePreallocationId(transactionInProgressDTO);
-        when(initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED))
+        when(initiativeCountersPreallocationsRepository.markCapturedTransaction(preallocationId, "ID_1"))
                 .thenReturn(true);
         when(initiativeCountersRepositoryMock
                         .updateCounterForCaptured("INIT_1",500L,1000L))

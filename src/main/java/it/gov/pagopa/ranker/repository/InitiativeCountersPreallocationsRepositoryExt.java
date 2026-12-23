@@ -18,4 +18,6 @@ public interface InitiativeCountersPreallocationsRepositoryExt {
     default boolean findByIdAndStatusThenUpdateStatusToCaptured(String id, PreallocationStatus status) {
         return findByIdAndStatusThenUpdateStatus(id, status, PreallocationStatus.CAPTURED);
     }
+    boolean markCitizenReversal(String id, String reversalKey, LocalDateTime eventDate);
+    boolean markCapturedTransaction(String id, String transactionId);
 }

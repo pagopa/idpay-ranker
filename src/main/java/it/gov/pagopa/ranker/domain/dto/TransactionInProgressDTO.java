@@ -80,4 +80,8 @@ public class TransactionInProgressDTO {
   private OffsetDateTime trxEndDate;
   private OffsetDateTime initiativeEndDate;
   private Long voucherAmountCents;
+  private String eventType;
+  private String reversalDestination;
+  private Long reversalAmountCents;
+  private Long partialReversalAmountCents;
 }

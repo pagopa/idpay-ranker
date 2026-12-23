@@ -56,4 +56,36 @@ public class InitiativeCountersPreallocationsRepositoryExtImpl implements Initia
                 InitiativeCountersPreallocations.class);
         return initiativeCountersPreallocations != null;
     }
+
+    @Override
+    public boolean markCitizenReversal(String id, String reversalKey, LocalDateTime eventDate) {
+        Criteria matchingAttemptCriteria = new Criteria().orOperator(
+                Criteria.where(InitiativeCountersPreallocations.Fields.enqueuedTime).is(null),
+                Criteria.where(InitiativeCountersPreallocations.Fields.enqueuedTime).lte(eventDate));
+        InitiativeCountersPreallocations updated = mongoTemplate.findAndModify(Query.query(
+                        Criteria.where(InitiativeCountersPreallocations.Fields.id).is(id)
+                                .and(InitiativeCountersPreallocations.Fields.status).in(PreallocationStatus.PREALLOCATED, PreallocationStatus.CAPTURED)
+                                .and(InitiativeCountersPreallocations.Fields.processedReversals).ne(reversalKey)
+                                .andOperator(matchingAttemptCriteria)),
+                new Update().addToSet(InitiativeCountersPreallocations.Fields.processedReversals, reversalKey)
+                        .set(InitiativeCountersPreallocations.Fields.status, PreallocationStatus.PREALLOCATED)
+                        .set(InitiativeCountersPreallocations.Fields.updateDate, LocalDateTime.now(EUROPE_ROME_ZONE_ID)),
+                FindAndModifyOptions.options().returnNew(true), InitiativeCountersPreallocations.class);
+        return updated != null;
+    }
+
+    @Override
+    public boolean markCapturedTransaction(String id, String transactionId) {
+        InitiativeCountersPreallocations updated = mongoTemplate.findAndModify(Query.query(
+                        Criteria.where(InitiativeCountersPreallocations.Fields.id).is(id)
+                                .and(InitiativeCountersPreallocations.Fields.status).is(PreallocationStatus.PREALLOCATED)
+                                .and(InitiativeCountersPreallocations.Fields.processedCaptures).ne(transactionId)
+                                .and(InitiativeCountersPreallocations.Fields.processedReversals)
+                                .nin(transactionId + ":PARTIAL", transactionId + ":TOTAL")),
+                new Update().addToSet(InitiativeCountersPreallocations.Fields.processedCaptures, transactionId)
+                        .set(InitiativeCountersPreallocations.Fields.status, PreallocationStatus.CAPTURED)
+                        .set(InitiativeCountersPreallocations.Fields.updateDate, LocalDateTime.now(EUROPE_ROME_ZONE_ID)),
+                FindAndModifyOptions.options().returnNew(true), InitiativeCountersPreallocations.class);
+        return updated != null;
+    }
 }

@@ -2,6 +2,7 @@ package it.gov.pagopa.ranker.strategy;
 
 import it.gov.pagopa.ranker.domain.dto.TransactionInProgressDTO;
 import it.gov.pagopa.ranker.domain.model.InitiativeCounters;
+import it.gov.pagopa.ranker.domain.model.InitiativeCountersPreallocations;
 import it.gov.pagopa.ranker.enums.PreallocationStatus;
 import it.gov.pagopa.ranker.enums.SyncTrxStatus;
 import it.gov.pagopa.ranker.repository.InitiativeCountersPreallocationsRepository;
@@ -11,11 +12,15 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.mockito.Mockito.*;
 
@@ -47,6 +52,64 @@ class RefundedTransactionInProgressProcessorStrategyTest {
         );
     }
 
+    @ParameterizedTest
+    @EnumSource(value = PreallocationStatus.class, names = {"PREALLOCATED", "CAPTURED"})
+    void partialReversalRestoresReservationOnlyOnce(PreallocationStatus currentStatus) {
+        LocalDateTime eventDate = LocalDateTime.of(2026, 12, 20, 12, 0);
+        TransactionInProgressDTO transaction = TransactionInProgressDTO.builder().id("trx")
+                .initiativeId("initiative").userId("user").status(SyncTrxStatus.CAPTURED)
+                .updateDate(eventDate)
+                .eventType("TRANSACTION_PARTIAL_REVERSAL").reversalDestination("CITIZEN")
+                .reversalAmountCents(4000L).build();
+        String preallocationId = InitiativeCountersUtils.computePreallocationId(transaction);
+        InitiativeCountersPreallocations open = InitiativeCountersPreallocations.builder()
+                .status(currentStatus).processedCaptures(Set.of("trx")).build();
+        InitiativeCountersPreallocations processed = InitiativeCountersPreallocations.builder()
+                .status(PreallocationStatus.PREALLOCATED).processedReversals(Set.of("trx:PARTIAL")).build();
+        when(initiativeCountersPreallocationsRepository.findById(preallocationId))
+                .thenReturn(Optional.of(open), Optional.of(processed));
+        when(initiativeCountersPreallocationsRepository.markCitizenReversal(preallocationId, "trx:PARTIAL", eventDate))
+                .thenReturn(true);
+        when(initiativeCountersRepositoryMock.restoreCitizenReservation("initiative", 4000L))
+                .thenReturn(new InitiativeCounters());
+        refundedTransactionInProgressProcessorStrategy.processTransaction(transaction);
+        refundedTransactionInProgressProcessorStrategy.processTransaction(transaction);
+        verify(initiativeCountersRepositoryMock).restoreCitizenReservation("initiative", 4000L);
+        verify(initiativeCountersPreallocationsRepository, never()).deleteById(anyString());
+    }
+
+    @Test
+    void totalCitizenReversalReopensCapturedReservationAndDoesNotReleaseToInitiative() {
+        LocalDateTime eventDate = LocalDateTime.of(2026, 12, 20, 12, 0);
+        TransactionInProgressDTO transaction = TransactionInProgressDTO.builder().id("trx")
+                .initiativeId("initiative").userId("user").status(SyncTrxStatus.REFUNDED)
+                .updateDate(eventDate).reversalDestination("CITIZEN").reversalAmountCents(10000L).build();
+        String preallocationId = InitiativeCountersUtils.computePreallocationId(transaction);
+        when(initiativeCountersPreallocationsRepository.findById(preallocationId)).thenReturn(Optional.of(
+                InitiativeCountersPreallocations.builder().status(PreallocationStatus.CAPTURED).build()));
+        when(initiativeCountersPreallocationsRepository.markCitizenReversal(preallocationId, "trx:TOTAL", eventDate)).thenReturn(true);
+        when(initiativeCountersRepositoryMock.restoreCitizenReservation("initiative", 10000L)).thenReturn(new InitiativeCounters());
+
+        refundedTransactionInProgressProcessorStrategy.processTransaction(transaction);
+
+        verify(initiativeCountersRepositoryMock).restoreCitizenReservation("initiative", 10000L);
+        verify(initiativeCountersRepositoryMock, never()).updateCounterForRefunded(anyString(), anyLong());
+    }
+
+    @Test
+    void shouldRetryReversalWhenCaptureHasNotBeenProcessed() {
+        LocalDateTime eventDate = LocalDateTime.of(2026, 12, 20, 12, 0);
+        TransactionInProgressDTO transaction = TransactionInProgressDTO.builder().id("trx")
+                .initiativeId("initiative").userId("user").status(SyncTrxStatus.REFUNDED)
+                .updateDate(eventDate).reversalDestination("CITIZEN").reversalAmountCents(4000L).build();
+        String preallocationId = InitiativeCountersUtils.computePreallocationId(transaction);
+        when(initiativeCountersPreallocationsRepository.findById(preallocationId)).thenReturn(Optional.of(
+                InitiativeCountersPreallocations.builder().status(PreallocationStatus.PREALLOCATED).build()));
+        Assertions.assertThrows(IllegalStateException.class, () -> refundedTransactionInProgressProcessorStrategy.processTransaction(transaction));
+        verifyNoInteractions(initiativeCountersRepositoryMock);
+        verify(initiativeCountersPreallocationsRepository, never()).markCitizenReversal(anyString(), anyString(), any());
+    }
+
     @Test
     void shouldExecuteUpdateIfValid() {
         TransactionInProgressDTO transactionInProgressDTO = new TransactionInProgressDTO();
@@ -75,6 +138,24 @@ class RefundedTransactionInProgressProcessorStrategyTest {
                 PreallocationStatus.REFUNDED);
         verify(initiativeCountersRepositoryMock).updateCounterForRefunded("INIT_1",500L);
 
+    }
+
+    @Test
+    void shouldSkipCitizenReversalFromPreviousEnrollment() {
+        LocalDateTime eventDate = LocalDateTime.of(2026, 12, 20, 12, 0);
+        TransactionInProgressDTO transaction = TransactionInProgressDTO.builder().id("trx")
+                .initiativeId("initiative").userId("user").status(SyncTrxStatus.CAPTURED)
+                .updateDate(eventDate).eventType("TRANSACTION_PARTIAL_REVERSAL")
+                .reversalDestination("CITIZEN").reversalAmountCents(4000L).build();
+        String preallocationId = InitiativeCountersUtils.computePreallocationId(transaction);
+        InitiativeCountersPreallocations open = InitiativeCountersPreallocations.builder()
+                .status(PreallocationStatus.PREALLOCATED).enqueuedTime(eventDate.plusDays(1)).build();
+        when(initiativeCountersPreallocationsRepository.findById(preallocationId)).thenReturn(Optional.of(open));
+
+        refundedTransactionInProgressProcessorStrategy.processTransaction(transaction);
+
+        verifyNoInteractions(initiativeCountersRepositoryMock);
+        verify(initiativeCountersPreallocationsRepository, never()).markCitizenReversal(anyString(), anyString(), any());
     }
 
     @Test

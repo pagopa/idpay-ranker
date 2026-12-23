@@ -13,9 +13,12 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.LocalDateTime;
+import org.mockito.ArgumentCaptor;
+import org.bson.Document;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -33,6 +36,35 @@ class InitiativeCountersPreallocationsRepositoryExtImplTest  {
     @BeforeEach
     void setUp() {
         repository = new InitiativeCountersPreallocationsRepositoryExtImpl(mongoTemplate);
+    }
+
+    @Test
+    void citizenReversalReopensCapturedReservationAndRecordsOperationAtomically() {
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                eq(InitiativeCountersPreallocations.class))).thenReturn(new InitiativeCountersPreallocations());
+        assertTrue(repository.markCitizenReversal("reservation", "trx:TOTAL", LocalDateTime.now()));
+        ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
+        ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate).findAndModify(query.capture(), update.capture(), any(FindAndModifyOptions.class),
+                eq(InitiativeCountersPreallocations.class));
+        Document statusFilter = (Document) query.getValue().getQueryObject().get("status");
+        assertEquals(java.util.List.of(PreallocationStatus.PREALLOCATED, PreallocationStatus.CAPTURED), statusFilter.get("$in"));
+        Document set = (Document) update.getValue().getUpdateObject().get("$set");
+        assertEquals(PreallocationStatus.PREALLOCATED, set.get("status"));
+        assertEquals("trx:TOTAL", ((Document) update.getValue().getUpdateObject().get("$addToSet")).get("processedReversals"));
+    }
+
+    @Test
+    void captureGuardExcludesAlreadyProcessedOrReversedTransaction() {
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                eq(InitiativeCountersPreallocations.class))).thenReturn(null);
+        assertFalse(repository.markCapturedTransaction("reservation", "trx"));
+        ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).findAndModify(query.capture(), any(Update.class), any(FindAndModifyOptions.class),
+                eq(InitiativeCountersPreallocations.class));
+        Document filter = query.getValue().getQueryObject();
+        assertEquals("trx", ((Document) filter.get("processedCaptures")).get("$ne"));
+        assertEquals(java.util.List.of("trx:PARTIAL", "trx:TOTAL"), ((Document) filter.get("processedReversals")).get("$nin"));
     }
     @Test
     void findByIdAndStatusThenUpdateStatus() {

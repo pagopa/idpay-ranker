@@ -89,6 +89,16 @@ public class InitiativeCountersAtomicRepositoryImpl implements InitiativeCounter
     }
 
     @Override
+    public InitiativeCounters restoreCitizenReservation(String initiativeId, Long reversalAmountCents) {
+        return mongoTemplate.findAndModify(Query.query(Criteria.where(FIELD_ID).is(initiativeId)
+                        .and(FIELD_SPENT_BUDGET_CENTS).gte(reversalAmountCents)),
+                new Update().inc(FIELD_SPENT_BUDGET_CENTS, -reversalAmountCents)
+                        .inc(FIELD_RESERVED_BUDGET_CENTS, reversalAmountCents)
+                        .set(FIELD_UPDATE_DATE, LocalDateTime.now()),
+                FindAndModifyOptions.options().returnNew(true), InitiativeCounters.class);
+    }
+
+    @Override
     public InitiativeCounters updateCounterForRefunded(String initiativeId, Long spentVoucherAmountCents) {
         Query query = Query.query(Criteria
                 .where(FIELD_ID).is(initiativeId)

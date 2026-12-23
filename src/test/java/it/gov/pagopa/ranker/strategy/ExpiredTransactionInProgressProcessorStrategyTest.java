@@ -2,6 +2,7 @@ package it.gov.pagopa.ranker.strategy;
 
 import it.gov.pagopa.ranker.connector.rest.PaymentRestClient;
 import it.gov.pagopa.ranker.domain.dto.TransactionInProgressDTO;
+import it.gov.pagopa.ranker.domain.model.InitiativeCountersPreallocations;
 import it.gov.pagopa.ranker.enums.PreallocationStatus;
 import it.gov.pagopa.ranker.enums.SyncTrxStatus;
 import it.gov.pagopa.ranker.repository.InitiativeCountersPreallocationsRepository;
@@ -15,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import static org.mockito.Mockito.*;
 
@@ -140,6 +142,7 @@ public class ExpiredTransactionInProgressProcessorStrategyTest {
         Assertions.assertThrows(RuntimeException.class,
                 () -> expiredTransactionInProgressProcessorStrategy.processTransaction(transactionInProgressDTO));
         verify(paymentRestClient).existsByIdAndStatus("ID_1", SyncTrxStatus.EXPIRED);
+        verify(initiativeCountersPreallocationsRepository).findById(preallocationId);
         verify(initiativeCountersPreallocationsRepository).findByIdAndStatusAndEventAfterEnqueuedThenUpdateStatus(
                 preallocationId,
                 PreallocationStatus.PREALLOCATED,
@@ -164,4 +167,20 @@ public class ExpiredTransactionInProgressProcessorStrategyTest {
         verifyNoInteractions(initiativeCountersPreallocationsRepository, initiativeCountersRepository);
     }
 
+    @Test
+    void shouldKeepThePreallocationWhenItsBudgetHasAlreadyBeenUsed() {
+        TransactionInProgressDTO transactionInProgressDTO = new TransactionInProgressDTO();
+        transactionInProgressDTO.setId("ID_1");
+        transactionInProgressDTO.setInitiativeId("INIT_1");
+        transactionInProgressDTO.setUserId("USER_1");
+        transactionInProgressDTO.setUpdateDate(LocalDateTime.of(2026, 1, 1, 10, 0));
+        when(paymentRestClient.existsByIdAndStatus("ID_1", SyncTrxStatus.EXPIRED)).thenReturn(true);
+        when(initiativeCountersPreallocationsRepository.findById("USER_1_INIT_1"))
+                .thenReturn(Optional.of(InitiativeCountersPreallocations.builder().capturedCents(1L).build()));
+
+        expiredTransactionInProgressProcessorStrategy.processTransaction(transactionInProgressDTO);
+
+        verifyNoMoreInteractions(initiativeCountersPreallocationsRepository);
+        verifyNoInteractions(initiativeCountersRepository);
+    }
 }

@@ -59,6 +59,14 @@ public class ExpiredTransactionInProgressProcessorStrategy implements Transactio
             return;
         }
 
+        if (initiativeCountersPreallocationsRepository.findById(preallocationId)
+                .filter(preallocation -> preallocation.getCapturedCents() > 0)
+                .isPresent()) {
+            log.info("[ExpiredTransactionInProgressProcessor] Transaction {} expired after a purchase on the same budget, the preallocation stays reserved",
+                    transactionInProgressId);
+            return;
+        }
+
         if (!initiativeCountersPreallocationsRepository.findByIdAndStatusAndEventAfterEnqueuedThenUpdateStatus(
                 preallocationId,
                 PreallocationStatus.PREALLOCATED,

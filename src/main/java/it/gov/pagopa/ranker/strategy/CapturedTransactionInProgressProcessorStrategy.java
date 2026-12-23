@@ -1,7 +1,6 @@
 package it.gov.pagopa.ranker.strategy;
 
 import it.gov.pagopa.ranker.domain.dto.TransactionInProgressDTO;
-import it.gov.pagopa.ranker.connector.rest.PaymentRestClient;
 import it.gov.pagopa.ranker.enums.SyncTrxStatus;
 import it.gov.pagopa.ranker.repository.InitiativeCountersPreallocationsRepository;
 import it.gov.pagopa.ranker.repository.InitiativeCountersRepository;
@@ -17,14 +16,12 @@ import static it.gov.pagopa.utils.InitiativeCountersUtils.computePreallocationId
 public class CapturedTransactionInProgressProcessorStrategy implements TransactionInProgressProcessorStrategy {
     private final InitiativeCountersPreallocationsRepository initiativeCountersPreallocationsRepository;
     private final InitiativeCountersRepository initiativeCountersRepository;
-    private final PaymentRestClient paymentRestClient;
 
     public CapturedTransactionInProgressProcessorStrategy(
-            InitiativeCountersPreallocationsRepository initiativeCountersPreallocationsRepository, InitiativeCountersRepository initiativeCountersRepository,
-            PaymentRestClient paymentRestClient) {
+            InitiativeCountersPreallocationsRepository initiativeCountersPreallocationsRepository,
+            InitiativeCountersRepository initiativeCountersRepository) {
         this.initiativeCountersPreallocationsRepository = initiativeCountersPreallocationsRepository;
         this.initiativeCountersRepository = initiativeCountersRepository;
-        this.paymentRestClient = paymentRestClient;
     }
 
     @Override
@@ -37,14 +34,6 @@ public class CapturedTransactionInProgressProcessorStrategy implements Transacti
     public void processTransaction(TransactionInProgressDTO transactionInProgress) {
 
         String transactionInProgressId = transactionInProgress.getId();
-        if (!paymentRestClient.existsByIdAndStatus(
-                transactionInProgressId, SyncTrxStatus.CAPTURED)) {
-            log.warn("[CapturedTransactionInProgressProcessor] Provided transaction with id {} with status EXPIRED" +
-                            " not found, no counter will be updated",
-                    transactionInProgressId);
-            return;
-        }
-
         if (!initiativeCountersPreallocationsRepository.markCapturedTransaction(
                 computePreallocationId(transactionInProgress), transactionInProgressId)) {
             log.warn("[CapturedTransactionInProgressProcessor] received event for a transaction having initiative {}" +
@@ -57,12 +46,13 @@ public class CapturedTransactionInProgressProcessorStrategy implements Transacti
                         transactionInProgress.getRewardCents(),
                         transactionInProgress.getVoucherAmountCents());
 
-                log.info("[CapturedTransactionInProgressProcessor] Updated counter for captured transaction {}", transactionInProgressId);
+                log.info("[CapturedTransactionInProgressProcessor] Updated counter for captured transaction {}",
+                        transactionInProgress.getId());
 
             } catch (Exception e) {
                 log.error("[CapturedTransactionInProgressProcessor] Error attempting to " +
                           "alter initiativeCounters given id {} initiativeId {} and userId {}",
-                        transactionInProgressId,
+                        transactionInProgress.getId(),
                         transactionInProgress.getInitiativeId(),
                         transactionInProgress.getUserId(),
                         e

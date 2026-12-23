@@ -101,6 +101,25 @@ class TransactionServiceImplTest {
     }
 
     @Test
+    void shouldRoutePartialReversalToRefundStrategy() {
+        TransactionInProgressDTO transaction = TransactionInProgressDTO.builder()
+                .id("ID_1").trxDate(OffsetDateTime.now()).status(SyncTrxStatus.CAPTURED)
+                .eventType("TRANSACTION_PARTIAL_REVERSAL").reversalDestination("CITIZEN")
+                .reversalAmountCents(4000L).build();
+        Message<String> message = MessageBuilder.withPayload(objectMapper.writeValueAsString(transaction)).build();
+        when(transactionInProgressProcessorStrategyFactory.getStrategy(SyncTrxStatus.REFUNDED))
+                .thenReturn(transactionInProgressProcessorStrategy);
+
+        transactionInProgressService.process(message);
+
+        verify(transactionInProgressProcessorStrategyFactory).getStrategy(SyncTrxStatus.REFUNDED);
+        verify(transactionInProgressProcessorStrategy).processTransaction(argThat(received ->
+                SyncTrxStatus.CAPTURED.equals(received.getStatus())
+                        && Long.valueOf(4000L).equals(received.getReversalAmountCents())));
+        verifyNoInteractions(transactionErrorNotifierService);
+    }
+
+    @Test
     void shouldNotProcessInvalidTrx_MissingStatus()  {
 
         TransactionInProgressDTO transactionInProgressDTO =

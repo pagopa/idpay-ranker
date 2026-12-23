@@ -7,4 +7,5 @@ public interface InitiativeCountersAtomicRepository {
     InitiativeCounters decrementOnboardedAndBudget(String initiativeId, long reservationCents);
     InitiativeCounters updateCounterForCaptured(String initiativeId, Long spentVoucherAmountCents, Long voucherAmountCents);
     InitiativeCounters updateCounterForRefunded(String initiativeId, Long spentVoucherAmountCents);
+    InitiativeCounters restoreCitizenReservation(String initiativeId, Long reversalAmountCents);
 }

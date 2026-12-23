@@ -1,6 +1,7 @@
 package it.gov.pagopa.ranker.strategy;
 
 import it.gov.pagopa.ranker.domain.dto.TransactionInProgressDTO;
+import it.gov.pagopa.ranker.domain.model.InitiativeCountersPreallocations;
 import it.gov.pagopa.ranker.enums.PreallocationStatus;
 import it.gov.pagopa.ranker.enums.SyncTrxStatus;
 import it.gov.pagopa.ranker.repository.InitiativeCountersPreallocationsRepository;
@@ -47,11 +48,26 @@ public class RefundedTransactionInProgressProcessorStrategy implements Transacti
             return;
         }
 
+        boolean partial = "TRANSACTION_PARTIAL_REVERSAL".equals(transactionInProgress.getEventType());
+        String destination = transactionInProgress.getReversalDestination();
+        if (partial || "CITIZEN".equals(destination)) {
+            if (!"CITIZEN".equals(destination)) {
+                throw new IllegalArgumentException("Invalid citizen reversal destination");
+            }
+            restoreCitizenReservation(transactionInProgress, preallocationId, eventDate, partial);
+            return;
+        }
+        if (destination != null && !"INITIATIVE".equals(destination)) {
+            throw new IllegalArgumentException("Invalid reversal destination");
+        }
+        Long refundedAmount = destination == null ? transactionInProgress.getRewardCents()
+                : transactionInProgress.getReversalAmountCents();
+        if (destination != null && (refundedAmount == null || refundedAmount <= 0)) {
+            throw new IllegalArgumentException("Invalid reversal amount");
+        }
+
         if (!initiativeCountersPreallocationsRepository.findByIdAndStatusAndEventAfterEnqueuedThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.CAPTURED,
-                eventDate,
-                PreallocationStatus.REFUNDED)) {
+                preallocationId, PreallocationStatus.CAPTURED, eventDate, PreallocationStatus.REFUNDED)) {
             log.warn("[RefundedTransactionInProgressProcessor] received event for a transaction having initiative {}" +
                     " and user {} that does not exist in the initiative preallocation or already processed, will not update counter",
                     transactionInProgress.getInitiativeId(), transactionInProgress.getUserId());
@@ -59,7 +75,7 @@ public class RefundedTransactionInProgressProcessorStrategy implements Transacti
             try {
                 initiativeCountersRepository.updateCounterForRefunded(
                         transactionInProgress.getInitiativeId(),
-                        transactionInProgress.getRewardCents());
+                        refundedAmount);
 
                 log.info("[RefundedTransactionInProgressProcessor] Refund processed successfully for transaction {}", transactionInProgressId);
 
@@ -82,6 +98,39 @@ public class RefundedTransactionInProgressProcessorStrategy implements Transacti
             return transactionInProgress.getTrxDate().atZoneSameInstant(ZONEID).toLocalDateTime();
         }
         return transactionInProgress.getUpdateDate();
+    }
+
+    private void restoreCitizenReservation(TransactionInProgressDTO transaction, String preallocationId, LocalDateTime eventDate, boolean partial) {
+        Long amount = transaction.getReversalAmountCents();
+        if (amount == null || amount <= 0) {
+            throw new IllegalArgumentException("Invalid reversal amount");
+        }
+        String reversalKey = transaction.getId() + (partial ? ":PARTIAL" : ":TOTAL");
+        InitiativeCountersPreallocations preallocation = initiativeCountersPreallocationsRepository.findById(preallocationId)
+                .orElseThrow(() -> new IllegalStateException("Citizen reversal requires an existing preallocation"));
+        if (preallocation.getEnqueuedTime() != null && eventDate.isBefore(preallocation.getEnqueuedTime())) {
+            return;
+        }
+        if (preallocation.getProcessedReversals() != null && preallocation.getProcessedReversals().contains(reversalKey)) {
+            return;
+        }
+        if (preallocation.getStatus() != PreallocationStatus.PREALLOCATED
+                && preallocation.getStatus() != PreallocationStatus.CAPTURED) {
+            throw new IllegalStateException("Citizen reversal requires a preallocated or captured reservation");
+        }
+        boolean captureRecorded = preallocation.getProcessedCaptures() != null
+                && preallocation.getProcessedCaptures().contains(transaction.getId());
+        boolean previousPartial = preallocation.getProcessedReversals() != null
+                && preallocation.getProcessedReversals().contains(transaction.getId() + ":PARTIAL");
+        if (preallocation.getStatus() == PreallocationStatus.PREALLOCATED && !captureRecorded && !previousPartial) {
+            throw new IllegalStateException("Capture must be processed before restoring the citizen reservation");
+        }
+        if (!initiativeCountersPreallocationsRepository.markCitizenReversal(preallocationId, reversalKey, eventDate)) {
+            throw new IllegalStateException("Citizen reversal preallocation changed during processing");
+        }
+        if (initiativeCountersRepository.restoreCitizenReservation(transaction.getInitiativeId(), amount) == null) {
+            throw new IllegalStateException("Insufficient spent initiative budget for reversal");
+        }
     }
 
 }

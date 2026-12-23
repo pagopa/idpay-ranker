@@ -3,7 +3,6 @@ package it.gov.pagopa.ranker.strategy;
 import it.gov.pagopa.ranker.domain.dto.TransactionInProgressDTO;
 import it.gov.pagopa.ranker.connector.rest.PaymentRestClient;
 import it.gov.pagopa.ranker.domain.model.InitiativeCounters;
-import it.gov.pagopa.ranker.enums.PreallocationStatus;
 import it.gov.pagopa.ranker.enums.SyncTrxStatus;
 import it.gov.pagopa.ranker.repository.InitiativeCountersPreallocationsRepository;
 import it.gov.pagopa.ranker.repository.InitiativeCountersRepository;
@@ -61,10 +60,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         transactionInProgressDTO.setRewardCents(500L);
         transactionInProgressDTO.setUserId("USER_1");
         String preallocationId = InitiativeCountersUtils.computePreallocationId(transactionInProgressDTO);
-        when(initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED))
+        when(initiativeCountersPreallocationsRepository.markCapturedTransaction(preallocationId, "ID_1"))
                 .thenReturn(true);
         when(initiativeCountersRepositoryMock.updateCounterForCaptured("INIT_1",500L,1000L))
                 .thenReturn(new InitiativeCounters());
@@ -74,10 +70,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         Assertions.assertDoesNotThrow(() -> capturedTransactionInProgressProcessorStrategy
                 .processTransaction(transactionInProgressDTO));
 
-        verify(initiativeCountersPreallocationsRepository).findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED);
+        verify(initiativeCountersPreallocationsRepository).markCapturedTransaction(preallocationId, "ID_1");
         verify(initiativeCountersRepositoryMock).updateCounterForCaptured("INIT_1",500L,1000L);
 
     }
@@ -108,18 +101,12 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         String preallocationId = InitiativeCountersUtils.computePreallocationId(transactionInProgressDTO);
         when(paymentRestClient.existsByIdAndStatus("ID_1",SyncTrxStatus.CAPTURED))
                 .thenReturn(true);
-        when(initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED))
+        when(initiativeCountersPreallocationsRepository.markCapturedTransaction(preallocationId, "ID_1"))
                 .thenReturn(false);
         Assertions.assertDoesNotThrow(() -> capturedTransactionInProgressProcessorStrategy
                 .processTransaction(transactionInProgressDTO));
         verify(paymentRestClient).existsByIdAndStatus(any(),any());
-        verify(initiativeCountersPreallocationsRepository).findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED);
+        verify(initiativeCountersPreallocationsRepository).markCapturedTransaction(preallocationId, "ID_1");
         verifyNoInteractions(initiativeCountersRepositoryMock);
     }
 
@@ -133,10 +120,7 @@ class CapturedTransactionInProgressProcessorStrategyTest {
         transactionInProgressDTO.setRewardCents(500L);
         transactionInProgressDTO.setUserId("USER_1");
         String preallocationId = InitiativeCountersUtils.computePreallocationId(transactionInProgressDTO);
-        when(initiativeCountersPreallocationsRepository.findByIdAndStatusThenUpdateStatus(
-                preallocationId,
-                PreallocationStatus.PREALLOCATED,
-                PreallocationStatus.CAPTURED))
+        when(initiativeCountersPreallocationsRepository.markCapturedTransaction(preallocationId, "ID_1"))
                 .thenReturn(true);
         when(paymentRestClient.existsByIdAndStatus("ID_1",SyncTrxStatus.CAPTURED))
                 .thenReturn(true);

@@ -2,6 +2,7 @@ package it.gov.pagopa.ranker.service.transaction;
 
 import it.gov.pagopa.ranker.connector.event.consumer.BaseKafkaConsumer;
 import it.gov.pagopa.ranker.domain.dto.TransactionInProgressDTO;
+import it.gov.pagopa.ranker.enums.SyncTrxStatus;
 import it.gov.pagopa.ranker.exception.UnmanagedStrategyException;
 import it.gov.pagopa.ranker.strategy.TransactionInProgressProcessorStrategyFactory;
 import jakarta.validation.ConstraintViolation;
@@ -69,7 +70,9 @@ public class TransactionServiceImpl extends BaseKafkaConsumer implements Transac
         }
 
         try {
-            transactionInProgressProcessorStrategyFactory.getStrategy(transactionInProgressDTO.getStatus())
+            SyncTrxStatus strategyStatus = "TRANSACTION_PARTIAL_REVERSAL".equals(transactionInProgressDTO.getEventType())
+                    ? SyncTrxStatus.REFUNDED : transactionInProgressDTO.getStatus();
+            transactionInProgressProcessorStrategyFactory.getStrategy(strategyStatus)
                     .processTransaction(transactionInProgressDTO);
         } catch (UnmanagedStrategyException _) {
             log.debug("[PROCESS_TRX_EH] Unmanaged status {}", transactionInProgressDTO.getStatus());

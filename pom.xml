@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.2</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -70,19 +70,25 @@
             <artifactId>commons-lang3</artifactId>
         </dependency>
 
+        <!-- Nullability annotations: the Spring Framework 7 replacement for the deprecated
+             org.springframework.lang.Nullable (version managed by the Spring Boot parent) -->
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+        </dependency>
 
         <!--3rd party library-->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
-            <version>1.18.30</version>
+            <!-- Version managed by the Spring Boot parent (lombok.version) -->
         </dependency>
 
         <!-- Test -->
         <dependency>
             <groupId>de.flapdoodle.embed</groupId>
             <artifactId>de.flapdoodle.embed.mongo.spring4x</artifactId>
-            <version>4.24.0</version>
+            <version>4.33.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -120,41 +126,52 @@
         <dependency>
             <groupId>org.mongodb</groupId>
             <artifactId>mongodb-driver-core</artifactId>
-            <version>5.6.4</version>
+            <!-- Version managed by the Spring Boot parent (mongodb.version) -->
         </dependency>
         <dependency>
             <groupId>com.azure</groupId>
             <artifactId>azure-messaging-servicebus</artifactId>
-            <version>7.17.17</version>
+            <!-- Version managed by azure-sdk-bom (imported by the spring-cloud-azure-dependencies BOM) -->
         </dependency>
         <dependency>
             <groupId>io.opentelemetry</groupId>
             <artifactId>opentelemetry-api</artifactId>
-            <version>1.67.0</version>
+            <!-- Version managed by the Spring Boot parent (opentelemetry.version) -->
             <scope>compile</scope>
         </dependency>
     </dependencies>
 
     <dependencyManagement>
         <dependencies>
+            <!-- Spring Cloud BOM (2026.0.x "Paddington" is the release train for Spring Boot 4.2) -->
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
-                <version>2025.1.1</version>
+                <version>2026.0.1</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- Azure BOM (7.6.0 is the release compatible with Spring Boot 4.0-4.2 / Spring Cloud 2025.1-2026.0) -->
             <dependency>
                 <groupId>com.azure.spring</groupId>
                 <artifactId>spring-cloud-azure-dependencies</artifactId>
-                <version>7.1.0</version>
+                <version>7.6.0</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- netty-all pin removed: managed by the Spring Boot parent (netty.version 4.2.22.Final,
+                 newer than the removed 4.1.124.Final) -->
+            <!-- Not managed by the Spring Boot parent (they come from kafka-clients): pinned to
+                 clear the High CVE findings on the compression path (fixed in 1.1.10.9 / 1.11.4) -->
             <dependency>
-                <groupId>io.netty</groupId>
-                <artifactId>netty-all</artifactId>
-                <version>4.1.124.Final</version>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>1.1.10.9</version>
+            </dependency>
+            <dependency>
+                <groupId>at.yawk.lz4</groupId>
+                <artifactId>lz4-java</artifactId>
+                <version>1.11.4</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -164,14 +181,18 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.15.0</version>
+                <!-- Version managed by the Spring Boot parent (3.16.0) -->
                 <configuration>
                     <release>25</release>
+                    <compilerArgs>
+                        <arg>-Xlint:deprecation</arg>
+                    </compilerArgs>
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
-                            <version>1.18.42</version>
+                            <!-- Version managed by the Spring Boot parent (lombok.version) -->
+                            <version>${lombok.version}</version>
                         </path>
                     </annotationProcessorPaths>
                 </configuration>
@@ -179,7 +200,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
+                <!-- Version managed by the Spring Boot parent (3.6.1) -->
                 <configuration>
                     <argLine>@{argLine} --add-opens java.base/java.lang=ALL-UNNAMED</argLine>
                 </configuration>

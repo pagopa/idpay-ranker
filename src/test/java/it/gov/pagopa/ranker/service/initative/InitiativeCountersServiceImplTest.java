@@ -188,6 +188,9 @@ class InitiativeCountersServiceImplTest {
         InitiativeCountersPreallocations existing = InitiativeCountersPreallocations.builder()
                 .id("USER123_INITIATIVE_ID")
                 .status(PreallocationStatus.REFUNDED)
+                .budgetVersion(4L)
+                .capturedCents(9000L)
+                .releasedCents(3000L)
                 .build();
         when(initiativeCountersPreallocationsRepository.findById("USER123_INITIATIVE_ID"))
                 .thenReturn(Optional.of(existing));
@@ -209,6 +212,9 @@ class InitiativeCountersServiceImplTest {
         assertEquals(10L, captor.getValue().getSequenceNumber());
         assertEquals(enqueuedTime, captor.getValue().getEnqueuedTime());
         assertEquals(12000L, captor.getValue().getPreallocatedAmountCents());
+        assertEquals(4L, captor.getValue().getBudgetVersion());
+        assertEquals(0L, captor.getValue().getCapturedCents());
+        assertEquals(0L, captor.getValue().getReleasedCents());
         assertNotNull(captor.getValue().getUpdateDate());
     }
 

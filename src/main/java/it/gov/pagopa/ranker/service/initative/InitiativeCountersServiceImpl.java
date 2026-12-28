@@ -123,6 +123,9 @@ public class InitiativeCountersServiceImpl implements InitiativeCountersService 
         existing.setSequenceNumber(sequenceNumber);
         existing.setEnqueuedTime(enqueuedTime);
         existing.setPreallocatedAmountCents(reservationCents);
+        // The version is kept, so that events of the previous attempt stay outdated
+        existing.setCapturedCents(0L);
+        existing.setReleasedCents(0L);
         existing.setUpdateDate(LocalDateTime.now(ZONEID));
         initiativeCountersPreallocationsRepository.save(existing);
         return true;

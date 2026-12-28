@@ -30,6 +30,10 @@ public class InitiativeCountersPreallocations {
     private Long sequenceNumber;
     private LocalDateTime enqueuedTime;
     private Long preallocatedAmountCents;
+    /** Version and totals of the last beneficiary budget accounted on the initiative counters */
+    private long budgetVersion;
+    private long capturedCents;
+    private long releasedCents;
     private LocalDateTime updateDate;
 
 }
